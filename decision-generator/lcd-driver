@@ -1,0 +1,55 @@
+# lcd1602.py - Driver for I2C 16x2 LCD (PCF8574)
+from microbit import i2c, sleep
+
+class LCD1602:
+    def __init__(self, addr=0x27):
+        self.addr = addr
+        self.backlight = 0x08
+        # Auto-detect 0x27 or 0x3F address
+        try:
+            i2c.write(0x27, bytearray([0]))
+            self.addr = 0x27
+        except OSError:
+            self.addr = 0x3F
+            
+        self.send_cmd(0x33)
+        sleep(5)
+        self.send_cmd(0x32)
+        sleep(5)
+        self.send_cmd(0x28) # 4-bit mode, 2 lines
+        self.send_cmd(0x0C) # Display on, cursor off
+        self.send_cmd(0x06) # Auto-increment cursor
+        self.clear()
+
+    def write_byte(self, data):
+        i2c.write(self.addr, bytearray([data | self.backlight]))
+
+    def pulse(self, data):
+        self.write_byte(data | 0x04)
+        sleep(1)
+        self.write_byte(data & ~0x04)
+        sleep(1)
+
+    def send(self, val, mode):
+        high = mode | (val & 0xF0)
+        low = mode | ((val << 4) & 0xF0)
+        self.write_byte(high)
+        self.pulse(high)
+        self.write_byte(low)
+        self.pulse(low)
+
+    def send_cmd(self, cmd):
+        self.send(cmd, 0)
+
+    def send_char(self, char):
+        self.send(ord(char), 1)
+
+    def clear(self):
+        self.send_cmd(0x01)
+        sleep(2)
+
+    def puts(self, text, line=0, col=0):
+        addr = 0x80 + (0x40 * line) + col
+        self.send_cmd(addr)
+        for ch in str(text):
+            self.send_char(ch)
